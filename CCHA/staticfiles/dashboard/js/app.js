@@ -99,6 +99,7 @@ const COLOR_IN = paletteColor("--return", "#009775");
 // Key events and the brand accent, both from the IFRC reds.
 const COLOR_EVENT = paletteColor("--event", "#011e41");
 const COLOR_ACCENT = paletteColor("--accent", "#ee2435");
+const COLOR_IFRC_RED = paletteColor("--ifrc-red", "#ee2435");
 const COLOR_INK = paletteColor("--text", "#011e41");
 const COLOR_MUTED = paletteColor("--muted", "#6c757d");
 const WHITE = paletteColor("--ifrc-white", "#ffffff");
@@ -875,6 +876,27 @@ function setSource(id, fc) {
   }
 }
 
+/* The Areas of Operation fill: a seamless tile of crossed diagonals in IFRC
+   red, drawn at twice the size and registered with pixelRatio 2 so the lines
+   stay crisp. Every copy of each diagonal is drawn shifted by one tile each
+   way, so the tile edges meet without a seam. */
+function aoiHatchImage() {
+  const size = 14;                          // 7 CSS px between lines at pixelRatio 2
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const g = c.getContext("2d");
+  g.strokeStyle = COLOR_IFRC_RED;
+  g.lineWidth = 1.3;                        // 0.65 CSS px: a fine hatch under the 1.3px outline
+  g.beginPath();
+  for (const dx of [-size, 0, size]) {
+    g.moveTo(dx, 0); g.lineTo(dx + size, size);   // "\\"
+    g.moveTo(dx, size); g.lineTo(dx + size, 0);   // "/"
+  }
+  g.stroke();
+  const img = g.getImageData(0, 0, size, size);
+  return { width: size, height: size, data: new Uint8Array(img.data.buffer) };
+}
+
 /* Declare every layer the map can draw, once, in the order they stack from
    bottom to top. They all start EMPTY: the render*() functions in section 5
    fill them with the right shapes for whatever date the timeline shows. */
@@ -905,20 +927,22 @@ function addLayers(m) {
     paint: { "line-color": "#bfc4cb", "line-width": 0.6, "line-dasharray": [2, 2] },
   });
   m.addSource("aoi", { type: "geojson", data: empty() });
-  /* OUTLINE ONLY. This fill is deliberately invisible and is deliberately still
-     here: it is the click target for the area popup (a line layer only catches
-     clicks within a couple of pixels of the edge, so without it the popup would
-     be unreachable everywhere except on the boundary itself). The IPC phase it
+  /* IFRC-RED CROSS-HATCH, ONE PATTERN FOR ALL FOURTEEN. The hatch is open
+     between its lines, so the IPC choropleth, the theme fills and the basemap
+     still read through an Area of Operation instead of being covered by it.
+     This fill is also the click target for the area popup (a line layer only
+     catches clicks within a couple of pixels of the edge). The IPC phase it
      used to be shaded by is still read - and still named, in the popup - it is
-     just no longer painted, because a per-phase fill made the Areas of
-     Operation look like fourteen different kinds of thing. */
+     just not painted, because a per-phase fill made the Areas of Operation
+     look like fourteen different kinds of thing. */
+  if (!m.hasImage("aoi-hatch")) m.addImage("aoi-hatch", aoiHatchImage(), { pixelRatio: 2 });
   m.addLayer({
     id: "aoi-fill", type: "fill", source: "aoi",
-    paint: { "fill-color": "rgba(0,0,0,0)", "fill-opacity": 0 },
+    paint: { "fill-pattern": "aoi-hatch", "fill-opacity": 0.9 },
   });
   m.addLayer({
     id: "aoi-line", type: "line", source: "aoi",
-    paint: { "line-color": COLOR_EVENT, "line-width": 1.2 },
+    paint: { "line-color": COLOR_IFRC_RED, "line-width": 1.3 },
   });
   /* The national wash. About two-thirds of tagged reporting names no place
      ("shelter needs remain acute across Chad"), and that reporting is real. It
@@ -1600,7 +1624,7 @@ function addLayers(m) {
      The joined phase is still computed and still in the file (see
      s06_mcp_layers.build_aoi); it is simply not this layer's to tell. */
   popup(m, "aoi-fill", (p) => `<b>${p.name}</b> <span style="color:${COLOR_MUTED}">(${p.country || ""})</span><br>
-    <b style="color:${COLOR_EVENT}">IFRC Area of Operation</b>`, "IFRC area of operation");
+    <b style="color:${COLOR_IFRC_RED}">National Society region of Support</b>`, "National Society region of support");
 
   /* Clicking a returnee bubble draws where those people came back FROM: one
      line per origin state, from that state's centroid, width by its share.
